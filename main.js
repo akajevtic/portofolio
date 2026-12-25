@@ -209,7 +209,7 @@
     const top = $('.top');
     lenis.on('scroll', e => top.classList.toggle('is-away', e.direction > 0 && e.scroll > 200));
     gsap.ticker.add(t => lenis.raf(t * 1000));
-    gsap.ticker.lagSmoothing(0);
+    gsap.ticker.lagSmoothing(100, 33); // a slow first load must not make the counter skip numbers
     lenis.stop();
   }
   const goTo = target => lenis ? lenis.scrollTo(target, { duration: 1.5 }) : target.scrollIntoView({ behavior: 'smooth' });
@@ -364,11 +364,12 @@
   const fontsReady = Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]);
   const count = $('.loader__count'), st = { v: 0 };
   gsap.to(st, {
-    v: 100, duration: .6, ease: 'power2.inOut',
+    v: 100, duration: 1.7, ease: 'power2.inOut',
     onUpdate() { count.textContent = String(Math.round(st.v)).padStart(3, '0'); },
     onComplete() { fontsReady.then(intro); }
   });
   function begin() {
+    gsap.ticker.lagSmoothing(0); // smooth scrolling needs real time
     if (lenis) lenis.start();
     const target = location.hash.length > 1 && $(location.hash);
     if (target) goTo(target);
