@@ -255,7 +255,8 @@
 
   ScrollTrigger.batch('[data-reveal]', {
     start: 'top 94%', once: true,
-    onEnter: els => gsap.to(els, { opacity: 1, y: 0, duration: .9, ease: 'power3.out', stagger: .08 })
+    // a jump down the page batches everything it passed: cap the total delay
+    onEnter: els => gsap.to(els, { opacity: 1, y: 0, duration: .9, ease: 'power3.out', stagger: Math.min(.08, .5 / els.length) })
   });
 
   $$('.art').forEach(art => ScrollTrigger.create({
