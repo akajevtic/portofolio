@@ -290,8 +290,10 @@
 
   /* ---------- marquee: drifts on its own, speeds up with scroll ---------- */
   const rows = $$('.marq__row').map(el => { el.innerHTML += el.innerHTML; return { el, half: 1 }; });
-  let drift = 0;
+  let drift = 0, marqSeen = false;
+  ScrollTrigger.create({ trigger: '.marq', start: 'top bottom', end: 'bottom top', onToggle: self => { marqSeen = self.isActive; } });
   gsap.ticker.add(() => {
+    if (!marqSeen) return;
     drift += .7 + Math.abs(lenis ? lenis.velocity : 0) * .4;
     rows.forEach((r, i) => {
       const x = (drift * (i ? .8 : 1)) % r.half;
@@ -302,6 +304,11 @@
   /* ---------- trace line: one path through every [data-la] anchor, drawn by scroll ---------- */
   const trace = $('.trace'), line = $('.trace__line'), head = $('.trace__head');
   let tLen = 0, lut = null, cur = 0;
+  function drawTrace() {
+    line.style.strokeDashoffset = tLen - cur;
+    const p = line.getPointAtLength(cur);
+    head.setAttribute('cx', p.x); head.setAttribute('cy', p.y);
+  }
   function buildTrace() {
     const mr = $('#main').getBoundingClientRect();
     const pts = $$('[data-la]').map(a => { const r = a.getBoundingClientRect(); return [r.left - mr.left, r.top - mr.top]; });
@@ -312,13 +319,16 @@
       d += `C${p1[0] + (p2[0] - p0[0]) / 5} ${p1[1] + (p2[1] - p0[1]) / 5} ${p2[0] - (p3[0] - p1[0]) / 5} ${p2[1] - (p3[1] - p1[1]) / 5} ${p2[0]} ${p2[1]}`;
     }
     line.setAttribute('d', d);
+    const was = tLen ? cur / tLen : 0;
     tLen = line.getTotalLength();
+    cur = was * tLen;
     line.style.strokeDasharray = tLen;
     // lut[i] = lowest point the path has reached by length i/n, so scroll position maps to a length
     const n = Math.ceil(tLen / 10);
     lut = new Float32Array(n + 1);
     let max = -Infinity;
     for (let i = 0; i <= n; i++) { max = Math.max(max, line.getPointAtLength(i / n * tLen).y); lut[i] = max; }
+    drawTrace();
   }
   gsap.ticker.add(() => {
     if (!tLen) return;
@@ -329,10 +339,10 @@
     let lo = 0, hi = lut.length - 1;
     if (lut[hi] < target) lo = hi;
     else while (lo < hi) { const mid = (lo + hi) >> 1; if (lut[mid] < target) lo = mid + 1; else hi = mid; }
-    cur += (lo / (lut.length - 1) * tLen - cur) * .09;
-    line.style.strokeDashoffset = tLen - cur;
-    const p = line.getPointAtLength(cur);
-    head.setAttribute('cx', p.x); head.setAttribute('cy', p.y);
+    const step = (lo / (lut.length - 1) * tLen - cur) * .09;
+    if (Math.abs(step) < .02) return;
+    cur += step;
+    drawTrace();
   });
 
   ScrollTrigger.addEventListener('refreshInit', fit);
@@ -351,24 +361,26 @@
   }
 
   /* ---------- loader + intro ---------- */
-  const fontsReady = Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3500))]);
+  const fontsReady = Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]);
   const count = $('.loader__count'), st = { v: 0 };
   gsap.to(st, {
-    v: 100, duration: 1.7, ease: 'power2.inOut',
+    v: 100, duration: .6, ease: 'power2.inOut',
     onUpdate() { count.textContent = String(Math.round(st.v)).padStart(3, '0'); },
     onComplete() { fontsReady.then(intro); }
   });
+  function begin() {
+    if (lenis) lenis.start();
+    const target = location.hash.length > 1 && $(location.hash);
+    if (target) goTo(target);
+  }
   function intro() {
     ScrollTrigger.refresh();
-    gsap.timeline({
-      onComplete() {
-        if (lenis) lenis.start();
-        const target = location.hash.length > 1 && $(location.hash);
-        if (target) goTo(target);
-      }
-    })
-      .to('.loader > *', { yPercent: -40, opacity: 0, duration: .5, ease: 'power2.in' })
-      .to('.loader', { yPercent: -100, duration: 1, ease: 'expo.inOut' }, '-=.1')
+    // fonts that miss the deadline still change the layout when they land
+    if (document.fonts.status === 'loading') document.fonts.ready.then(() => ScrollTrigger.refresh());
+    gsap.timeline()
+      .to('.loader > *', { yPercent: -40, opacity: 0, duration: .25, ease: 'power2.in' })
+      .add(begin)
+      .to('.loader', { yPercent: -100, duration: .8, ease: 'expo.inOut' }, '-=.1')
       .set('.loader', { display: 'none' })
       .to(heroChars, { yPercent: 0, duration: 1.2, ease: 'expo.out', stagger: .045 }, '-=.55')
       .to('[data-intro]', { opacity: 1, y: 0, duration: .9, ease: 'power3.out', stagger: .08 }, '-=.9')
